@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WIMA MART</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* OVERRIDE BLOGGER STYLES - Memastikan aplikasi Full Page */
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .post-body, .post-title, #header-wrapper, #sidebar-wrapper, #footer-wrapper, .bg-photo-overlay, .blogger-controls { display: none !important; }
+        .widget, .section, .container { padding: 0 !important; margin: 0 !important; max-width: 100% !important; }
+        
+        /* Container Utama Aplikasi */
+        #wima-app {
+            display: flex;
+            flex-direction: column;
+            position: fixed;
+            top: 0; left: 50%;
+            transform: translateX(-50%);
+            width: 100%;
+            max-width: 480px; /* Ukuran mobile */
+            height: 100vh;
+            background-color: #ffffff;
+            z-index: 999999;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+            overflow: hidden;
+        }
+
+        /* Area Scroll Konten */
+        #main-content {
+            flex-grow: 1;
+            overflow-y: auto;
+            padding-bottom: 70px; /* Ruang untuk bottom nav */
+            background-color: #f9fafb;
+        }
+
+        /* Bottom Nav - Diubah Menjadi Orange */
+        #bottom-nav {
+            position: absolute;
+            bottom: 0; width: 100%;
+            background: #f97316; /* Tailwind orange-500 */
+            display: flex;
+            justify-content: space-around;
+            padding: 10px 0;
+            z-index: 10;
+            box-shadow: 0 -4px 10px rgba(249, 115, 22, 0.2);
+            border-top-left-radius: 20px;
+            border-top-right-radius: 20px;
+        }
+
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #fed7aa; /* Tailwind orange-200 (Inactive) */
+            cursor: pointer; transition: all 0.2s; font-size: 0.75rem; width: 25%;
+        }
+        .nav-item i { font-size: 1.25rem; margin-bottom: 4px; transition: transform 0.2s;}
+        .nav-item.active { color: #ffffff; font-weight: bold; } /* Putih untuk Active */
+        .nav-item.active i { transform: translateY(-2px); }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #fb923c; border-radius: 4px; } /* Orange scrollbar */
+
+        .loader-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.9); display: flex; justify-content: center; align-items: center;
+            z-index: 100; flex-direction: column; display: none;
+        }
+        .spinner {
+            border: 4px solid #fed7aa; border-top: 4px solid #ea580c; border-radius: 50%;
+            width: 40px; height: 40px; animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .toast {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; padding: 10px 20px; border-radius: 8px;
+            font-size: 14px; z-index: 1000; opacity: 0; transition: opacity 0.3s;
+            pointer-events: none; white-space: nowrap; box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        /* Carousel/Grid utilities */
+        .hide-scroll::-webkit-scrollbar { display: none; }
+        .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body>
+
+    <div style="display:none;">
+        <img src="https://images.unsplash.com/photo-1578916171728-46686eac8d58?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="Wima Mart Banner">
+    </div>
+
+    <div id="wima-app">
+        <div id="loader" class="loader-overlay">
+            <div class="spinner"></div>
+            <div class="mt-3 text-sm text-orange-700 font-bold tracking-wider" id="loader-text">Memuat...</div>
+        </div>
+        
+        <div id="toast" class="toast">Notifikasi</div>
+
+        <div id="main-content">
+            </div>
+
+        <div id="bottom-nav">
+            <div class="nav-item active" onclick="navigate('home')" id="nav-home">
+                <i class="fa-solid fa-house"></i>
+                <span>Home</span>
+            </div>
+            <div class="nav-item" onclick="navigate('about')" id="nav-about">
+                <i class="fa-solid fa-circle-info"></i>
+                <span>Tentang</span>
+            </div>
+            <div class="nav-item relative" onclick="navigate('cart')" id="nav-cart">
+                <i class="fa-solid fa-basket-shopping"></i>
+                <span>Keranjang</span>
+                <span id="cart-badge" class="absolute top-0 right-3 bg-red-600 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hidden font-bold border-2 border-orange-500">0</span>
+            </div>
+            <div class="nav-item" onclick="navigate('account')" id="nav-account">
+                <i class="fa-solid fa-user"></i>
+                <span>Login</span>
+            </div>
+        </div>
+    </div>
+
+<script>
+/** * KONFIGURASI APLIKASI
+ * UBAH IS_PREVIEW KE false JIKA AKAN DI-DEPLOY KE BLOGGER
+ */
+const IS_PREVIEW = false; 
+const GAS_URL = "https://script.google.com/macros/s/AKfycbxGXj-GEwJb7kKOOcV_weBuW94dhNky-ZbFE9fkElN-PoUNZypSrJfmUEsbXX03Ghw/exec";
+const NOMOR_WA_DEFAULT = "6281216725605";
+
+// ==========================================
+// STATE MANAGEMENT & DATA DUMMY
+// ==========================================
+const State = {
+    currentView: 'home',
+    currentUser: null,
+    cart: [],
+    products: [],
+    promos: [],
+    categories: [
+        {nama: "Makanan", aktif: true}, 
+        {nama: "Minuman", aktif: true}, 
+        {nama: "Kebutuhan Pokok", aktif: true}, 
+        {nama: "Lainnya", aktif: true}
+    ],
+    users: [],
+    orders: [],
+    settings: { no_wa_admin: NOMOR_WA_DEFAULT, nama_toko: "WIMA MART" },
+    adminCurrentMenu: 'dashboard',
+    editingPromoId: null,
+    filterLaporan: { bulan: 'Semua', tahun: new Date().getFullYear().toString(), limit: 5, currentPage: 1 },
+    filterLogPesanan: { bulan: 'Semua', tahun: new Date().getFullYear().toString(), limit: 10, currentPage: 1 }
+};
+
+// Data Dummy Lengkap untuk Preview Canvas
+const DummyData = {
+    products: [
+        { id: 'p1', nama: 'Beras Premium 5kg', kategori: 'Kebutuhan Pokok', harga: 65000, stok: 50, url_gambar: 'https://images.unsplash.com/photo-1586201375761-83865001e8ac?w=500&q=80', deskripsi: 'Beras putih pulen berkualitas.' },
+        { id: 'p2', nama: 'Minyak Goreng 2L', kategori: 'Kebutuhan Pokok', harga: 32000, stok: 30, url_gambar: 'https://images.unsplash.com/photo-1628157748431-a831e5f8f5f0?w=500&q=80', deskripsi: 'Minyak goreng kelapa sawit murni.' },
+        { id: 'p3', nama: 'Kopi Susu Literan', kategori: 'Minuman', harga: 25000, stok: 20, url_gambar: 'https://images.unsplash.com/photo-1599305090598-fe179d501227?w=500&q=80', deskripsi: 'Kopi susu gula aren 1 Liter.' },
+        { id: 'p4', nama: 'Snack Keripik Pedas', kategori: 'Makanan', harga: 15000, stok: 100, url_gambar: 'https://images.unsplash.com/photo-1621506289937-a8e4df240d0b?w=500&q=80', deskripsi: 'Keripik singkong pedas level 5.' },
+        { id: 'p5', nama: 'Telur Ayam 1kg', kategori: 'Kebutuhan Pokok', harga: 28000, stok: 40, url_gambar: 'https://images.unsplash.com/photo-1506976785307-8732e854ad03?w=500&q=80', deskripsi: 'Telur ayam negeri segar.' }
+    ],
+    promos: [
+        { id: 'pr1', judul: 'Diskon Akhir Pekan 20%', deskripsi: 'Dapatkan potongan untuk semua kebutuhan pokok.', status: 'Aktif' }
+    ],
+    users: [
+        { id: 'u1', username: 'admin', password: 'edudigital', role: 'admin', nama_lengkap: 'Administrator', no_wa: '08123456789' },
+        { id: 'u2', username: 'peserta', password: 'edudigital', role: 'pembeli', nama_lengkap: 'Budi Santoso', no_wa: '08987654321' }
+    ],
+    orders: [
+        { id_pesanan: 'ORD-1001', tanggal: new Date().toISOString(), nama_pembeli: 'Budi Santoso', no_wa: '08987654321', total_belanja: 90000, detail_item: '[{"nama":"Beras Premium 5kg","qty":1}]', status: 'Selesai' },
+        { id_pesanan: 'ORD-1002', tanggal: new Date(new Date().setDate(new Date().getDate()-1)).toISOString(), nama_pembeli: 'Siti Aminah', no_wa: '0811223344', total_belanja: 50000, detail_item: '[{"nama":"Kopi Susu Literan","qty":2}]', status: 'Pending' },
+        { id_pesanan: 'ORD-1003', tanggal: new Date(new Date().setMonth(new Date().getMonth()-1)).toISOString(), nama_pembeli: 'Ahmad', no_wa: '0811223355', total_belanja: 32000, detail_item: '[{"nama":"Minyak Goreng 2L","qty":1}]', status: 'Batal' }
+    ]
+};
+
+// ==========================================
+// UTILITIES & CORE FUNCTIONS
+// ==========================================
+function showLoader(show, text = 'Memuat...') {
+    document.getElementById('loader').style.display = show ? 'flex' : 'none';
+    document.getElementById('loader-text').innerText = text;
+}
+
+function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.innerText = msg;
+    t.style.opacity = '1';
+    setTimeout(() => { t.style.opacity = '0'; }, 3000);
+}
+
+function formatRupiah(angka) {
+    if (isNaN(angka) || angka === null || angka === undefined) angka = 0;
+    return 'Rp' + parseInt(angka).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+function formatDate(isoString) {
+    const d = new Date(isoString);
+    return d.toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year:'numeric', hour:'2-digit', minute:'2-digit'});
+}
+
+function formatDriveImage(url) {
+    if (!url) return '';
+    if (url.includes('drive.google.com')) {
+        const idMatch = url.match(/(?:id=|d\/)([\w-]+)/);
+        if (idMatch && idMatch[1]) {
+            return `https://drive.google.com/thumbnail?id=${idMatch[1]}&sz=w800`;
+        }
+    }
+    return url;
+}
+
+// API Call Handling
+async function apiCall(action, payload = {}) {
+    if (IS_PREVIEW) {
+        return new Promise((resolve) => {
+            setTimeout(() => {
+                switch(action) {
+                    case 'init': 
+                        State.products = [...DummyData.products]; 
+                        State.promos = [...DummyData.promos];
+                        State.users = [...DummyData.users];
+                        State.orders = [...DummyData.orders];
+                        resolve({status: 'success'}); break;
+                    case 'login':
+                        const user = State.users.find(u => u.username === payload.username && u.password === payload.password);
+                        if(user) resolve({status: 'success', data: user});
+                        else resolve({status: 'error', message: 'Username/Password salah'});
+                        break;
+                    case 'register':
+                        payload.id = 'u' + Date.now();
+                        payload.role = 'pembeli';
+                        State.users.push(payload);
+                        resolve({status: 'success', data: payload});
+                        break;
+                    case 'addProduct':
+                        payload.id = 'p' + Date.now();
+                        State.products.push(payload);
+                        resolve({status: 'success'}); break;
+                    case 'addPromo':
+                        payload.id = 'pr' + Date.now();
+                        State.promos.push(payload);
+                        resolve({status: 'success'}); break;
+                    case 'togglePromo':
+                        resolve({status: 'success'}); break;
+                    case 'editPromo':
+                        resolve({status: 'success'}); break;
+                    case 'deletePromo':
+                        resolve({status: 'success'}); break;
+                    case 'saveCategories':
+                        resolve({status: 'success'}); break;
+                    case 'saveSettings':
+                        resolve({status: 'success'}); break;
+                    case 'updateOrderStatus':
+                        resolve({status: 'success'}); break;
+                    case 'updateProfile':
+                        if(State.currentUser) {
+                            State.currentUser.nama_lengkap = payload.nama_lengkap;
+                            if(payload.password) State.currentUser.password = payload.password;
+                        }
+                        resolve({status: 'success'}); break;
+                    case 'checkout':
+                        State.orders.push(payload);
+                        resolve({status: 'success'}); break;
+                    default: 
+                        resolve({status: 'success', data: []});
+                }
+            }, 600);
+        });
+    } else {
+        try {
+            const response = await fetch(GAS_URL, {
+                method: 'POST',
+                body: JSON.stringify({ action: action, data: payload })
+            });
+            const result = await response.json();
+            return result;
+        } catch (err) {
+            console.error("API Error", err);
+            return {status: 'error', message: err.message};
+        }
+    }
+}
+
+// ==========================================
+// ROUTING & RENDERING ENGINE
+// ==========================================
+function navigate(view) {
+    State.currentView = view;
+    
+    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    document.getElementById(`nav-${view}`).classList.add('active');
+    
+    const accountLabel = document.querySelector('#nav-account span');
+    const accountIcon = document.querySelector('#nav-account i');
+    if(State.currentUser) {
+        accountLabel.innerText = State.currentUser.role === 'admin' ? 'Dashboard' : 'Profil';
+        accountIcon.className = State.currentUser.role === 'admin' ? 'fa-solid fa-gauge-high' : 'fa-solid fa-user-check';
+    } else {
+        accountLabel.innerText = 'Login';
+        accountIcon.className = 'fa-solid fa-user';
+    }
+
+    renderCurrentView();
+}
+
+function renderCurrentView() {
+    const container = document.getElementById('main-content');
+    container.innerHTML = '';
+
+    switch(State.currentView) {
+        case 'home': renderHome(container); break;
+        case 'about': renderAbout(container); break;
+        case 'cart': renderCart(container); break;
+        case 'account': 
+            if(State.currentUser) {
+                if(State.currentUser.role === 'admin') renderAdminDashboard(container);
+                else renderUserProfile(container);
+            } else {
+                renderAuth(container);
+            }
+            break;
+    }
+}
+
+// ==========================================
+// VIEWS: HOME (PEMBELI/GUEST)
+// ==========================================
+function renderHome(container) {
+    let userInfoHtml = `
+        <div class="flex items-center gap-3">
+            <div class="w-11 h-11 bg-white rounded-full flex items-center justify-center text-orange-500 text-xl shadow-md cursor-pointer" onclick="navigate('account')">
+                <i class="fa-solid fa-user"></i>
+            </div>
+            <div>
+                <p class="text-xs text-orange-100 font-medium">Selamat datang di,</p>
+                <h1 class="font-bold text-lg leading-tight text-white">${State.currentUser ? State.currentUser.nama_lengkap : 'WIMA MART MAGETAN'}</h1>
+                ${State.currentUser 
+                    ? `<span class="text-[10px] bg-orange-700/50 text-orange-50 px-2 py-0.5 rounded-md mt-1 inline-block capitalize border border-orange-400/50"><i class="fa-solid fa-circle-check text-[8px] mr-1"></i>${State.currentUser.role}</span>` 
+                    : `<span class="text-[10px] bg-white text-orange-600 font-bold px-2 py-0.5 rounded-md mt-1 inline-block cursor-pointer shadow-sm" onclick="navigate('account')">Login / Daftar</span>`
+                }
+            </div>
+        </div>
+    `;
+
+    let html = `
+        <div class="bg-gradient-to-br from-orange-500 to-orange-600 rounded-b-[2.5rem] p-6 text-white pb-12 shadow-md relative">
+            <div class="flex justify-between items-center mb-5">
+                ${userInfoHtml}
+                <div class="relative cursor-pointer hover:bg-orange-600 p-2 rounded-full transition">
+                    <i class="fa-regular fa-bell text-2xl"></i>
+                    <span class="absolute top-1 right-2 bg-red-500 text-white w-2.5 h-2.5 rounded-full border-2 border-orange-500"></span>
+                </div>
+            </div>
+            
+            <div class="bg-white/20 backdrop-blur-md border border-white/30 rounded-xl flex items-center px-4 py-3 mt-2 shadow-inner">
+                <i class="fa-solid fa-magnifying-glass text-orange-100 mr-3"></i>
+                <input type="text" id="search-input" oninput="handleSearch(this.value)" placeholder="Cari kebutuhan harian..." class="bg-transparent border-none outline-none text-white placeholder-orange-200 w-full text-sm">
+            </div>
+        </div>
+    `;
+
+    let activePromos = State.promos.filter(p => p.status === 'Aktif' || p.status === true || p.status === 'TRUE');
+    if(activePromos.length > 0) {
+        html += `<div class="px-5 -mt-8 mb-6 relative z-10 flex gap-4 overflow-x-auto hide-scroll pb-2">`;
+        activePromos.forEach(promo => {
+            html += `
+            <div class="bg-white rounded-2xl shadow-lg p-0 flex items-center overflow-hidden border border-gray-100 min-w-[90%] md:min-w-[300px]">
+                <div class="w-1/3 bg-orange-100 h-24 flex items-center justify-center relative overflow-hidden">
+                    <i class="fa-solid fa-tags text-orange-500 text-4xl transform -rotate-12"></i>
+                </div>
+                <div class="w-2/3 p-4">
+                    <span class="bg-red-500 text-white text-[9px] font-bold px-2 py-1 rounded mb-1 inline-block uppercase tracking-wider">Promo Spesial</span>
+                    <h3 class="font-bold text-gray-800 text-sm leading-tight">${promo.judul}</h3>
+                    <p class="text-xs text-gray-500 mt-1 line-clamp-1">${promo.deskripsi}</p>
+                </div>
+            </div>`;
+        });
+        html += `</div>`;
+    }
+
+    html += `
+        <div class="px-5 mb-6 mt-4">
+            <div class="flex justify-between items-end mb-3">
+                <h3 class="font-bold text-gray-800 text-lg">Kategori Pilihan</h3>
+            </div>
+            <div class="flex gap-3 overflow-x-auto hide-scroll pb-2">
+                <button onclick="filterKategori('Semua')" class="px-5 py-2.5 bg-orange-100 text-orange-600 rounded-xl text-xs font-bold whitespace-nowrap shadow-sm border border-orange-200"><i class="fa-solid fa-layer-group mr-1"></i> Semua</button>
+    `;
+    State.categories.filter(c => c.aktif).forEach(katObj => {
+        let kat = katObj.nama;
+        let icon = "fa-box";
+        if(kat.toLowerCase() === 'makanan') icon = "fa-burger";
+        if(kat.toLowerCase() === 'minuman') icon = "fa-mug-hot";
+        if(kat.toLowerCase() === 'kebutuhan pokok') icon = "fa-bowl-rice";
+        html += `<button onclick="filterKategori('${kat}')" class="px-5 py-2.5 bg-white text-gray-600 border border-gray-200 rounded-xl text-xs font-semibold whitespace-nowrap shadow-sm hover:bg-orange-50 hover:text-orange-600 transition"><i class="fa-solid ${icon} mr-1 text-orange-400"></i> ${kat}</button>`;
+    });
+    html += `</div></div>`;
+
+    html += `<div class="px-5 mb-8"><h3 class="font-bold text-gray-800 text-lg mb-4" id="kategori-title">Rekomendasi Produk</h3>`;
+    html += `<div class="grid grid-cols-2 gap-4" id="product-grid">`;
+    html += generateProductGrid(State.products); 
+    html += `</div></div>`;
+    
+    container.innerHTML = html;
+}
+
+function generateProductGrid(products) {
+    if(!products || products.length === 0) return `<div class="col-span-2 text-center text-gray-400 text-sm py-8"><i class="fa-solid fa-box-open text-4xl mb-3 block"></i>Belum ada produk di kategori ini</div>`;
+    let html = '';
+    products.forEach(p => {
+        let safeImgUrl = formatDriveImage(p.url_gambar);
+        let imgHtml = safeImgUrl 
+            ? `<img src="${safeImgUrl}" class="w-full h-full object-cover group-hover:scale-110 transition duration-500" onerror="this.src='https://via.placeholder.com/300x300?text=No+Image'">` 
+            : `<div class="w-full h-full flex items-center justify-center text-gray-300"><i class="fa-solid fa-image text-3xl"></i></div>`;
+
+        let btnHtml = p.stok > 0 
+            ? `<button onclick="addToCart('${p.id}')" class="w-full bg-orange-50 text-orange-600 border border-orange-200 text-xs font-bold py-2.5 rounded-xl hover:bg-orange-500 hover:text-white transition shadow-sm flex justify-center items-center gap-2">
+                   <i class="fa-solid fa-basket-shopping"></i> Beli
+               </button>`
+            : `<button disabled class="w-full bg-gray-100 text-gray-400 border border-gray-200 text-xs font-bold py-2.5 rounded-xl cursor-not-allowed shadow-sm flex justify-center items-center gap-2">
+                   <i class="fa-solid fa-ban"></i> Habis
+               </button>`;
+
+        html += `
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden flex flex-col group hover:shadow-md transition duration-300">
+                <div class="h-36 bg-gray-100 w-full relative overflow-hidden">
+                    ${imgHtml}
+                    <div class="absolute top-2 left-2 bg-gradient-to-r from-orange-500 to-orange-400 text-white text-[10px] px-2 py-1 rounded-md font-bold shadow-sm">${p.kategori}</div>
+                </div>
+                <div class="p-4 flex flex-col flex-grow">
+                    <h4 class="text-sm font-bold text-gray-800 line-clamp-2 leading-tight mb-1">${p.nama}</h4>
+                    <p class="text-orange-600 font-extrabold text-sm mb-1">${formatRupiah(p.harga)}</p>
+                    <div class="flex items-center text-[10px] text-gray-500 mb-1.5 font-medium border-b border-dashed border-gray-200 pb-1.5">
+                        <i class="fa-solid fa-layer-group text-orange-400 mr-1.5"></i> Stok: <span class="ml-1 ${p.stok > 0 ? 'text-gray-700 font-bold' : 'text-red-500 font-bold'}">${p.stok > 0 ? p.stok : 'Kosong'}</span>
+                    </div>
+                    <p class="text-[10px] text-gray-400 line-clamp-2 mb-3 leading-tight flex-grow">${p.deskripsi || 'Tidak ada keterangan.'}</p>
+                    <div class="mt-auto pt-1">${btnHtml}</div>
+                </div>
+            </div>
+        `;
+    });
+    return html;
+}
+
+function filterKategori(kat) {
+    let searchBox = document.getElementById('search-input');
+    if(searchBox) searchBox.value = '';
+    document.getElementById('kategori-title').innerText = kat === 'Semua' ? 'Rekomendasi Produk' : `Produk: ${kat}`;
+    const filtered = kat === 'Semua' ? State.products : State.products.filter(p => p.kategori === kat);
+    document.getElementById('product-grid').innerHTML = generateProductGrid(filtered);
+}
+
+function handleSearch(query) {
+    let kataKunci = query.toLowerCase().trim();
+    let filtered = State.products;
+    if (kataKunci) {
+        document.getElementById('kategori-title').innerText = `Hasil Pencarian: "${query}"`;
+        filtered = State.products.filter(p => 
+            p.nama.toLowerCase().includes(kataKunci) || 
+            p.kategori.toLowerCase().includes(kataKunci) ||
+            (p.deskripsi && p.deskripsi.toLowerCase().includes(kataKunci))
+        );
+    } else {
+        document.getElementById('kategori-title').innerText = 'Rekomendasi Produk';
+    }
+    document.getElementById('product-grid').innerHTML = generateProductGrid(filtered);
+}
+
+// ==========================================
+// VIEWS: KERANJANG (CART & CHECKOUT)
+// ==========================================
+function addToCart(productId) {
+    if(!State.currentUser) {
+        showToast("Silakan Login/Daftar terlebih dahulu untuk belanja.");
+        navigate('account'); return;
+    }
+    const product = State.products.find(p => p.id === productId);
+    if(product) {
+        const itemIndex = State.cart.findIndex(i => i.id === productId);
+        if(itemIndex > -1) State.cart[itemIndex].qty += 1;
+        else State.cart.push({...product, qty: 1});
+        updateCartBadge();
+        showToast("Ditambahkan ke keranjang!");
+    }
+}
+
+function updateCartBadge() {
+    const badge = document.getElementById('cart-badge');
+    const totalItems = State.cart.reduce((sum, item) => sum + item.qty, 0);
+    if(totalItems > 0) {
+        badge.innerText = totalItems;
+        badge.classList.remove('hidden');
+    } else {
+        badge.classList.add('hidden');
+    }
+}
+
+function renderCart(container) {
+    let html = `
+        <div class="bg-white p-5 shadow-sm mb-2 flex items-center gap-3 sticky top-0 z-20 border-b border-gray-100">
+            <div class="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center text-orange-600 text-lg">
+                <i class="fa-solid fa-basket-shopping"></i>
+            </div>
+            <h2 class="font-bold text-lg text-gray-800">Keranjang Anda</h2>
+        </div>
+        <div class="px-4 py-2">
+    `;
+
+    if(State.cart.length === 0) {
+        html += `
+            <div class="text-center py-16">
+                <img src="https://cdn-icons-png.flaticon.com/512/11329/11329060.png" class="w-32 h-32 mx-auto mb-4 opacity-50 grayscale" alt="Empty">
+                <h3 class="font-bold text-gray-700 text-lg">Keranjang Masih Kosong</h3>
+                <p class="text-sm text-gray-500 mt-2 mb-6">Ayo temukan kebutuhanmu di beranda!</p>
+                <button onclick="navigate('home')" class="px-8 py-3 bg-orange-500 text-white rounded-xl text-sm font-bold shadow-md shadow-orange-500/30 hover:bg-orange-600 transition">Belanja Sekarang</button>
+            </div>
+        </div>`;
+        container.innerHTML = html;
+        return;
+    }
+
+    let grandTotal = 0;
+    State.cart.forEach((item, index) => {
+        const total = item.harga * item.qty;
+        grandTotal += total;
+        let safeImgUrl = formatDriveImage(item.url_gambar);
+        
+        html += `
+            <div class="bg-white rounded-2xl shadow-sm p-3 mb-3 flex gap-3 border border-gray-100 items-center">
+                <img src="${safeImgUrl || 'https://via.placeholder.com/150'}" class="w-20 h-20 rounded-xl object-cover border border-gray-100" onerror="this.src='https://via.placeholder.com/150?text=No+Img'">
+                <div class="flex-grow">
+                    <h4 class="font-bold text-sm text-gray-800 leading-tight mb-1">${item.nama}</h4>
+                    <p class="text-orange-600 font-extrabold text-sm mb-2">${formatRupiah(item.harga)}</p>
+                    <div class="flex items-center w-max bg-gray-100 rounded-lg p-1">
+                        <button onclick="changeQty(${index}, -1)" class="w-7 h-7 flex items-center justify-center text-gray-600 font-bold bg-white rounded shadow-sm hover:text-orange-500">-</button>
+                        <span class="w-8 text-center text-sm font-bold text-gray-800">${item.qty}</span>
+                        <button onclick="changeQty(${index}, 1)" class="w-7 h-7 flex items-center justify-center text-gray-600 font-bold bg-white rounded shadow-sm hover:text-orange-500">+</button>
+                    </div>
+                </div>
+                <div class="flex flex-col items-end gap-2 self-start pt-1">
+                    <button onclick="removeCartItem(${index})" class="text-gray-400 hover:text-red-500 transition text-sm p-2"><i class="fa-solid fa-trash-can"></i></button>
+                </div>
+            </div>
+        `;
+    });
+
+    html += `
+        <div class="bg-white rounded-2xl shadow-lg p-5 mt-6 border border-gray-100 sticky bottom-[70px]">
+            <div class="flex justify-between items-center mb-1">
+                <span class="text-gray-500 text-sm">Total Belanja</span>
+                <span class="text-gray-800 font-bold">${State.cart.length} Item</span>
+            </div>
+            <div class="flex justify-between items-center mb-4 border-b border-dashed border-gray-200 pb-4">
+                <span class="text-gray-800 font-bold">Total Tagihan</span>
+                <span class="text-orange-600 font-extrabold text-xl">${formatRupiah(grandTotal)}</span>
+            </div>
+            <button onclick="checkoutProcess()" class="w-full bg-green-500 text-white font-bold py-3.5 rounded-xl hover:bg-green-600 transition flex items-center justify-center gap-2 shadow-md shadow-green-500/30">
+                <i class="fa-brands fa-whatsapp text-xl"></i> Checkout via WhatsApp
+            </button>
+            <p class="text-center text-[10px] text-gray-400 mt-3 font-medium">Lanjutkan ke WhatsApp untuk konfirmasi pengiriman & ongkir.</p>
+        </div>
+    </div>`;
+    container.innerHTML = html;
+}
+
+function changeQty(index, delta) {
+    State.cart[index].qty += delta;
+    if(State.cart[index].qty < 1) State.cart.splice(index, 1);
+    updateCartBadge();
+    renderCurrentView();
+}
+
+function removeCartItem(index) {
+    State.cart.splice(index, 1);
+    updateCartBadge();
+    renderCurrentView();
+}
+
+async function checkoutProcess() {
+    if(!State.currentUser) {
+        showToast("Anda harus login!");
+        navigate('account'); return;
+    }
+    
+    showLoader(true, "Memproses pesanan...");
+    let grandTotal = 0;
+    let listText = "";
+    
+    State.cart.forEach((item, i) => {
+        grandTotal += (item.harga * item.qty);
+        listText += `${i+1}. ${item.nama} (${item.qty}x) = ${formatRupiah(item.harga * item.qty)}\n`;
+    });
+
+    const orderId = 'ORD-' + Math.floor(Math.random() * 1000000);
+    const orderData = {
+        id_pesanan: orderId,
+        tanggal: new Date().toISOString(),
+        id_user: State.currentUser.id,
+        nama_pembeli: State.currentUser.nama_lengkap,
+        no_wa: State.currentUser.no_wa,
+        detail_item: JSON.stringify(State.cart),
+        total_belanja: grandTotal,
+        status: 'Pending'
+    };
+
+    const res = await apiCall('checkout', orderData);
+    if (!IS_PREVIEW && res && res.status === 'success') State.orders.push(orderData);
+    showLoader(false);
+
+    const waMessage = `Halo *${State.settings.nama_toko}*,\nSaya ingin memesan:\n\n` +
+                      `*ID Pesanan:* ${orderId}\n` +
+                      listText +
+                      `\n*Total Tagihan: ${formatRupiah(grandTotal)}*\n\n` +
+                      `*Data Pembeli:*\n` +
+                      `Nama: ${State.currentUser.nama_lengkap}\n` +
+                      `No. WA: ${State.currentUser.no_wa}\n\n` +
+                      `Mohon info total bayar + ongkirnya. Terima kasih!`;
+
+    const targetWA = State.settings.no_wa_admin;
+    const waUrl = `https://wa.me/${targetWA}?text=${encodeURIComponent(waMessage)}`;
+    
+    window.open(waUrl, '_blank');
+    State.cart = []; updateCartBadge();
+    navigate('home');
+    showToast("Pesanan berhasil dibuat!");
+}
+
+// ==========================================
+// VIEWS: AUTHENTICATION (LOGIN & DAFTAR)
+// ==========================================
+function renderAuth(container) {
+    container.innerHTML = `
+        <div class="min-h-full flex flex-col items-center justify-center p-6 bg-white relative">
+            <div class="absolute top-0 left-0 w-full h-40 bg-orange-500 rounded-b-[3rem]"></div>
+            
+            <div class="w-full max-w-sm bg-white rounded-3xl shadow-xl p-8 relative z-10 border border-gray-100 mt-10">
+                <div class="w-20 h-20 bg-orange-100 text-orange-600 rounded-full flex items-center justify-center text-3xl mx-auto mb-4 border-4 border-white shadow-md">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <h2 class="text-2xl font-extrabold text-gray-800 text-center mb-1" id="auth-title">Selamat Datang</h2>
+                <p class="text-gray-500 text-sm text-center mb-8 font-medium" id="auth-desc">Masuk untuk mulai berbelanja</p>
+
+                <div class="w-full space-y-4" id="form-login">
+                    <div>
+                        <label class="text-xs font-bold text-gray-600 ml-1">Username</label>
+                        <div class="relative mt-1">
+                            <i class="fa-solid fa-user absolute left-4 top-3.5 text-gray-400"></i>
+                            <input type="text" id="log-user" class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition text-sm">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-gray-600 ml-1">Password</label>
+                        <div class="relative mt-1">
+                            <i class="fa-solid fa-lock absolute left-4 top-3.5 text-gray-400"></i>
+                            <input type="password" id="log-pass" class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition text-sm">
+                        </div>
+                    </div>
+                    <button onclick="doLogin()" class="w-full bg-orange-500 text-white font-bold py-3.5 rounded-xl mt-6 hover:bg-orange-600 shadow-md shadow-orange-500/30 transition">Masuk Sekarang</button>
+                    <p class="text-center text-sm text-gray-600 mt-5 font-medium">Belum punya akun? <span class="text-orange-600 font-bold cursor-pointer hover:underline" onclick="toggleAuth('register')">Daftar Mandiri</span></p>
+                    ${IS_PREVIEW ? `<div class="mt-6 p-4 bg-orange-50 text-xs text-orange-800 rounded-xl border border-orange-200 text-center shadow-inner"><b><i class="fa-solid fa-circle-info mr-1"></i> Mode Preview Info:</b><br><div class="mt-2 text-left bg-white p-2 rounded border border-orange-100">Admin: <b>admin / edudigital</b><br>Pembeli: <b>peserta / edudigital</b></div></div>` : ''}
+                </div>
+
+                <div class="w-full space-y-3 hidden" id="form-register">
+                    <div><label class="text-xs font-bold text-gray-600 ml-1">Nama Lengkap</label>
+                    <input type="text" id="reg-nama" class="w-full mt-1 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-orange-500 text-sm"></div>
+                    <div><label class="text-xs font-bold text-gray-600 ml-1">No. WhatsApp</label>
+                    <input type="number" id="reg-wa" placeholder="Contoh: 0812..." class="w-full mt-1 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-orange-500 text-sm"></div>
+                    <div><label class="text-xs font-bold text-gray-600 ml-1">Username Login</label>
+                    <input type="text" id="reg-user" class="w-full mt-1 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-orange-500 text-sm"></div>
+                    <div><label class="text-xs font-bold text-gray-600 ml-1">Password Baru</label>
+                    <input type="password" id="reg-pass" class="w-full mt-1 px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-orange-500 text-sm"></div>
+                    <button onclick="doRegister()" class="w-full bg-green-500 text-white font-bold py-3.5 rounded-xl mt-4 hover:bg-green-600 shadow-md shadow-green-500/30 transition">Buat Akun</button>
+                    <p class="text-center text-sm text-gray-600 mt-5 font-medium">Sudah punya akun? <span class="text-orange-600 font-bold cursor-pointer hover:underline" onclick="toggleAuth('login')">Masuk Disini</span></p>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function toggleAuth(type) {
+    if(type === 'register') {
+        document.getElementById('form-login').classList.add('hidden');
+        document.getElementById('form-register').classList.remove('hidden');
+        document.getElementById('auth-title').innerText = 'Daftar Baru';
+        document.getElementById('auth-desc').innerText = 'Lengkapi data untuk membuat akun';
+    } else {
+        document.getElementById('form-register').classList.add('hidden');
+        document.getElementById('form-login').classList.remove('hidden');
+        document.getElementById('auth-title').innerText = 'Selamat Datang';
+        document.getElementById('auth-desc').innerText = 'Masuk untuk mulai berbelanja';
+    }
+}
+
+async function doLogin() {
+    const u = document.getElementById('log-user').value.trim();
+    const p = document.getElementById('log-pass').value.trim();
+    if(!u || !p) return showToast('Isi username dan password');
+
+    showLoader(true, "Memverifikasi...");
+    const res = await apiCall('login', {username: u, password: p});
+    showLoader(false);
+
+    if(res.status === 'success') {
+        State.currentUser = res.data;
+        showToast(`Halo, ${res.data.nama_lengkap}`);
+        navigate('account');
+    } else showToast(res.message);
+}
+
+async function doRegister() {
+    const nama = document.getElementById('reg-nama').value.trim();
+    const wa = document.getElementById('reg-wa').value.trim();
+    const user = document.getElementById('reg-user').value.trim();
+    const pass = document.getElementById('reg-pass').value.trim();
+
+    if(!nama || !wa || !user || !pass) return showToast('Lengkapi semua kolom pendaftaran!');
+
+    showLoader(true, "Membuat akun...");
+    const res = await apiCall('register', {nama_lengkap: nama, no_wa: wa, username: user, password: pass});
+    showLoader(false);
+
+    if(res.status === 'success') {
+        showToast("Berhasil! Silakan login.");
+        toggleAuth('login');
+        document.getElementById('log-user').value = user;
+        document.getElementById('log-pass').value = pass;
+    } else showToast(res.message || "Gagal mendaftar");
+}
+
+function doLogout() {
+    State.currentUser = null; State.cart = []; updateCartBadge();
+    showToast("Berhasil Keluar"); navigate('home');
+}
+
+function renderUserProfile(container) {
+    container.innerHTML = `
+        <div class="bg-gradient-to-br from-orange-500 to-orange-600 rounded-b-[2.5rem] p-8 text-white text-center pb-12 shadow-md relative">
+            <div class="w-24 h-24 mx-auto bg-white rounded-full flex items-center justify-center text-orange-500 text-4xl mb-4 border-4 border-orange-300 shadow-lg"><i class="fa-solid fa-user-astronaut"></i></div>
+            <h2 class="text-2xl font-bold mb-1">${State.currentUser.nama_lengkap}</h2>
+            <p class="text-orange-100 text-sm font-medium"><i class="fa-brands fa-whatsapp mr-1"></i> ${State.currentUser.no_wa}</p>
+            <span class="bg-orange-700/40 px-3 py-1 rounded-full text-xs font-bold mt-3 inline-block border border-orange-400">Pembeli Member</span>
+        </div>
+        <div class="p-6 -mt-6 relative z-10">
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 mb-4 flex items-center gap-4 cursor-pointer hover:bg-gray-50 transition" onclick="navigate('cart')">
+                <div class="w-12 h-12 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center text-xl"><i class="fa-solid fa-clipboard-list"></i></div>
+                <div class="flex-grow">
+                    <h4 class="font-bold text-gray-800">Pesanan Saya</h4>
+                    <p class="text-xs text-gray-500">Lihat status belanjaan Anda</p>
+                </div>
+                <i class="fa-solid fa-chevron-right text-gray-300"></i>
+            </div>
+            <button onclick="doLogout()" class="w-full bg-red-50 text-red-600 font-bold py-3.5 rounded-xl border border-red-100 hover:bg-red-500 hover:text-white transition shadow-sm mt-4 flex items-center justify-center gap-2">
+                <i class="fa-solid fa-arrow-right-from-bracket"></i> Keluar Akun
+            </button>
+        </div>
+    `;
+}
+
+// ==========================================
+// VIEWS: ADMIN DASHBOARD (8 MENU GRID)
+// ==========================================
+function renderAdminDashboard(container) {
+    if(State.adminCurrentMenu !== 'dashboard') { renderAdminSubMenu(container); return; }
+
+    const menus = [
+        { id: 'inputProduk', icon: 'fa-box-open', color: 'text-blue-600', bg: 'bg-blue-100', label: 'Produk' },
+        { id: 'laporan', icon: 'fa-chart-pie', color: 'text-green-600', bg: 'bg-green-100', label: 'Laporan' },
+        { id: 'inputPromo', icon: 'fa-tags', color: 'text-yellow-600', bg: 'bg-yellow-100', label: 'Promo' },
+        { id: 'akunUser', icon: 'fa-users-gear', color: 'text-purple-600', bg: 'bg-purple-100', label: 'Akun User' },
+        { id: 'kategori', icon: 'fa-list-check', color: 'text-teal-600', bg: 'bg-teal-100', label: 'Kategori' },
+        { id: 'logPesanan', icon: 'fa-clipboard-check', color: 'text-indigo-600', bg: 'bg-indigo-100', label: 'Pesanan' },
+        { id: 'setting', icon: 'fa-gear', color: 'text-gray-600', bg: 'bg-gray-200', label: 'Setting' },
+        { id: 'profil', icon: 'fa-user-shield', color: 'text-red-600', bg: 'bg-red-100', label: 'Profil' }
+    ];
+
+    let html = `
+        <div class="bg-gradient-to-br from-orange-500 to-orange-600 rounded-b-[2rem] p-6 text-white pb-12 shadow-md">
+            <div class="flex justify-between items-center mb-2">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center text-2xl border border-white/30 backdrop-blur-sm"><i class="fa-solid fa-gauge-high"></i></div>
+                    <div><h2 class="text-xl font-bold leading-tight">Admin Panel</h2><p class="text-orange-100 text-sm">Halo, ${State.currentUser.nama_lengkap}</p></div>
+                </div>
+                <button onclick="doLogout()" class="bg-red-500/80 p-2.5 rounded-xl text-white hover:bg-red-600 text-sm shadow-inner transition border border-red-400"><i class="fa-solid fa-power-off"></i></button>
+            </div>
+        </div>
+        <div class="px-5 py-6 -mt-8 relative z-10">
+            <div class="bg-white rounded-2xl shadow-lg border border-gray-100 p-5">
+                <h3 class="font-bold text-gray-800 mb-5 text-sm flex items-center gap-2"><i class="fa-solid fa-cubes text-orange-500"></i> Menu Manajemen</h3>
+                <div class="grid grid-cols-4 gap-y-6 gap-x-3">
+    `;
+
+    menus.forEach(m => {
+        html += `
+            <div class="flex flex-col items-center cursor-pointer group" onclick="openAdminMenu('${m.id}')">
+                <div class="w-14 h-14 rounded-[1.2rem] ${m.bg} ${m.color} flex items-center justify-center text-2xl mb-2 shadow-sm border border-white group-hover:scale-105 group-hover:shadow-md transition duration-200"><i class="fa-solid ${m.icon}"></i></div>
+                <span class="text-[10px] font-bold text-gray-600 text-center leading-tight group-hover:text-orange-600">${m.label}</span>
+            </div>
+        `;
+    });
+    html += `</div></div></div>`;
+    container.innerHTML = html;
+}
+
+function openAdminMenu(menuId) { State.adminCurrentMenu = menuId; renderCurrentView(); }
+function closeAdminMenu() { State.adminCurrentMenu = 'dashboard'; State.editingPromoId = null; renderCurrentView(); }
+
+function renderAdminSubMenu(container) {
+    let titleStr = State.adminCurrentMenu.replace(/([A-Z])/g, ' $1').trim();
+    let headerHtml = `
+        <div class="bg-white p-4 shadow-sm mb-3 flex justify-between items-center sticky top-0 z-20 border-b border-gray-100">
+            <div class="flex items-center gap-3">
+                <button onclick="closeAdminMenu()" class="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center text-gray-600 hover:bg-orange-100 hover:text-orange-600 transition"><i class="fa-solid fa-arrow-left"></i></button>
+                <h2 class="font-bold text-gray-800 capitalize text-lg">${titleStr}</h2>
+            </div>
+        </div>
+        <div class="px-4 pb-6" id="admin-subcontent"></div>
+    `;
+    container.innerHTML = headerHtml;
+    const subContainer = document.getElementById('admin-subcontent');
+
+    // 1. INPUT PRODUK
+    if(State.adminCurrentMenu === 'inputProduk') {
+        let catOptions = State.categories.filter(c=>c.aktif).map(c => `<option value="${c.nama}">${c.nama}</option>`).join('');
+        subContainer.innerHTML = `
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <div><label class="text-xs font-bold text-gray-600">Nama Produk</label>
+                <input type="text" id="ap-nama" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-orange-500 outline-none"></div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div><label class="text-xs font-bold text-gray-600">Kategori</label>
+                    <select id="ap-kat" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none">${catOptions}</select></div>
+                    <div><label class="text-xs font-bold text-gray-600">Harga (Rp)</label>
+                    <input type="number" id="ap-harga" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none"></div>
+                </div>
+                <div><label class="text-xs font-bold text-gray-600">Stok Barang</label>
+                <input type="number" id="ap-stok" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none"></div>
+                <div><label class="text-xs font-bold text-gray-600">Foto Produk</label>
+                <input type="file" id="ap-gambar" accept="image/*" class="w-full mt-1 p-2.5 border border-gray-200 rounded-xl text-xs bg-gray-50 outline-none"></div>
+                <div><label class="text-xs font-bold text-gray-600">Deskripsi Detail</label>
+                <textarea id="ap-desc" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none" rows="3"></textarea></div>
+                <button onclick="submitProduct()" class="w-full bg-blue-600 text-white font-bold py-3.5 rounded-xl mt-4 shadow-md shadow-blue-500/30 hover:bg-blue-700 transition flex justify-center items-center gap-2"><i class="fa-solid fa-cloud-arrow-up"></i> Simpan & Upload</button>
+            </div>
+        `;
+    }
+    // 2. LAPORAN
+    else if(State.adminCurrentMenu === 'laporan') {
+        let filteredOrders = State.orders.filter(o => {
+            if(!o.tanggal) return false;
+            let d = new Date(o.tanggal);
+            let m = (d.getMonth() + 1).toString().padStart(2, '0');
+            let y = d.getFullYear().toString();
+            let matchBulan = State.filterLaporan.bulan === 'Semua' || m === State.filterLaporan.bulan;
+            let matchTahun = State.filterLaporan.tahun === 'Semua' || y === State.filterLaporan.tahun;
+            return matchBulan && matchTahun;
+        });
+
+        let totalPemasukan = 0;
+        filteredOrders.forEach(o => { if(o.status && o.status.toLowerCase() !== 'batal') totalPemasukan += (parseInt(o.total_belanja) || 0); });
+        
+        let limit = parseInt(State.filterLaporan.limit);
+        let totalPages = Math.ceil(filteredOrders.length / limit);
+        if(totalPages === 0) totalPages = 1;
+        if(State.filterLaporan.currentPage > totalPages) State.filterLaporan.currentPage = totalPages;
+        
+        let startIndex = (State.filterLaporan.currentPage - 1) * limit;
+        let paginatedOrders = filteredOrders.slice().reverse().slice(startIndex, startIndex + limit);
+
+        let bulanOptions = `<option value="Semua" ${State.filterLaporan.bulan === 'Semua' ? 'selected' : ''}>Semua Bulan</option>`;
+        for(let i=1; i<=12; i++) {
+            let m = i.toString().padStart(2, '0');
+            let mName = new Date(2000, i-1, 1).toLocaleString('id-ID', { month: 'long' });
+            bulanOptions += `<option value="${m}" ${State.filterLaporan.bulan === m ? 'selected' : ''}>${mName}</option>`;
+        }
+        
+        let tahunOptions = `<option value="Semua" ${State.filterLaporan.tahun === 'Semua' ? 'selected' : ''}>Semua Tahun</option>`;
+        let currentY = new Date().getFullYear();
+        for(let i=currentY-3; i<=currentY+2; i++) tahunOptions += `<option value="${i}" ${State.filterLaporan.tahun === i.toString() ? 'selected' : ''}>${i}</option>`;
+
+        subContainer.innerHTML = `
+            <div class="flex gap-2 mb-4">
+                <select id="filter-bulan" onchange="updateFilterLaporan()" class="flex-grow p-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:border-orange-500 outline-none shadow-sm font-medium text-gray-700">${bulanOptions}</select>
+                <select id="filter-tahun" onchange="updateFilterLaporan()" class="w-1/3 p-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:border-orange-500 outline-none shadow-sm font-medium text-gray-700">${tahunOptions}</select>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mb-4">
+                <div class="bg-gradient-to-br from-green-400 to-green-600 p-4 rounded-2xl text-white shadow-md">
+                    <i class="fa-solid fa-money-bill-wave text-2xl mb-2 opacity-80"></i><p class="text-[10px] font-medium uppercase opacity-90">Total Pemasukan</p>
+                    <h3 class="font-bold text-lg leading-none mt-1">${formatRupiah(totalPemasukan)}</h3>
+                </div>
+                <div class="bg-gradient-to-br from-blue-400 to-blue-600 p-4 rounded-2xl text-white shadow-md">
+                    <i class="fa-solid fa-cart-flatbed text-2xl mb-2 opacity-80"></i><p class="text-[10px] font-medium uppercase opacity-90">Total Transaksi</p>
+                    <h3 class="font-bold text-2xl leading-none mt-1">${filteredOrders.length}</h3>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
+                <div class="flex justify-between items-center mb-3 border-b pb-2">
+                    <h4 class="font-bold text-gray-800 text-sm">List Pesanan</h4>
+                    <button onclick="printLaporan()" class="text-xs bg-orange-100 text-orange-600 px-3 py-1.5 rounded-lg font-bold hover:bg-orange-200 transition shadow-sm border border-orange-200"><i class="fa-solid fa-print mr-1"></i> Cetak</button>
+                </div>
+                <div class="flex justify-between items-center mb-3">
+                    <select id="filter-limit" onchange="updateLimitLaporan()" class="p-1.5 bg-gray-50 border border-gray-200 rounded text-xs outline-none text-gray-600">
+                        <option value="5" ${State.filterLaporan.limit == 5 ? 'selected' : ''}>5 baris per halaman</option>
+                        <option value="25" ${State.filterLaporan.limit == 25 ? 'selected' : ''}>25 baris per halaman</option>
+                        <option value="50" ${State.filterLaporan.limit == 50 ? 'selected' : ''}>50 baris per halaman</option>
+                    </select>
+                </div>
+                <div class="space-y-3 min-h-[200px]">
+                    ${paginatedOrders.map(o => `
+                        <div class="flex justify-between items-center text-sm border-b border-dashed pb-2 last:border-0 hover:bg-gray-50 p-1 rounded transition">
+                            <div><p class="font-bold text-gray-700">${o.nama_pembeli}</p><p class="text-[10px] text-gray-500">${formatDate(o.tanggal)} | ${o.id_pesanan || '-'}</p></div>
+                            <div class="text-right"><p class="font-bold text-green-600">${formatRupiah(o.total_belanja)}</p><span class="text-[9px] bg-gray-100 px-2 py-0.5 rounded border border-gray-200">${o.status}</span></div>
+                        </div>
+                    `).join('')}
+                    ${paginatedOrders.length === 0 ? '<p class="text-xs text-center text-gray-400 py-10">Belum ada transaksi di periode ini</p>' : ''}
+                </div>
+                <div class="flex justify-between items-center mt-4 pt-3 border-t border-gray-100">
+                    <button onclick="changePageLaporan(-1)" class="px-3 py-1 bg-gray-100 rounded text-xs font-bold text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed" ${State.filterLaporan.currentPage <= 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i> Prev</button>
+                    <span class="text-[10px] text-gray-500 font-medium">Hal ${State.filterLaporan.currentPage} dari ${totalPages}</span>
+                    <button onclick="changePageLaporan(1)" class="px-3 py-1 bg-gray-100 rounded text-xs font-bold text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed" ${State.filterLaporan.currentPage >= totalPages ? 'disabled' : ''}>Next <i class="fa-solid fa-chevron-right"></i></button>
+                </div>
+            </div>
+        `;
+    }
+    // 3. INPUT PROMO
+    else if(State.adminCurrentMenu === 'inputPromo') {
+        let isEditing = State.editingPromoId !== null;
+        let pEdit = isEditing ? State.promos.find(p => p.id === State.editingPromoId) : null;
+        subContainer.innerHTML = `
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-${isEditing ? 'blue' : 'gray'}-100 space-y-4">
+                <div class="bg-${isEditing ? 'blue' : 'yellow'}-50 border border-${isEditing ? 'blue' : 'yellow'}-200 text-${isEditing ? 'blue' : 'yellow'}-800 p-3 rounded-xl text-xs flex gap-2 font-medium">
+                    <i class="fa-solid ${isEditing ? 'fa-pen-to-square' : 'fa-circle-info'} mt-0.5"></i> 
+                    ${isEditing ? 'Anda sedang dalam mode Edit Promo.' : 'Promo aktif akan muncul otomatis di atas produk beranda.'}
+                </div>
+                <div><label class="text-xs font-bold text-gray-600">Judul Promo</label>
+                <input type="text" id="pr-judul" value="${isEditing ? pEdit.judul : ''}" placeholder="Cth: Diskon Merdeka 50%" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-yellow-500 outline-none"></div>
+                <div><label class="text-xs font-bold text-gray-600">Deskripsi Promo</label>
+                <textarea id="pr-desc" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm outline-none" rows="2">${isEditing ? pEdit.deskripsi : ''}</textarea></div>
+                <div class="flex gap-2 mt-2">
+                    ${isEditing ? `<button onclick="cancelEditPromo()" class="w-1/3 bg-gray-200 text-gray-700 font-bold py-3.5 rounded-xl shadow-sm hover:bg-gray-300 transition">Batal</button>` : ''}
+                    <button onclick="submitPromo()" class="flex-grow bg-${isEditing ? 'blue' : 'yellow'}-500 text-white font-bold py-3.5 rounded-xl shadow-md hover:bg-${isEditing ? 'blue' : 'yellow'}-600 transition">
+                        ${isEditing ? '<i class="fa-solid fa-save mr-2"></i> Simpan Perubahan' : '<i class="fa-solid fa-bullhorn mr-2"></i> Publish Promo'}
+                    </button>
+                </div>
+            </div>
+            <div class="mt-6"><h4 class="font-bold text-gray-800 mb-3 text-sm ml-1">Promo Tersimpan:</h4>
+            ${State.promos.map(p => `
+                <div class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm mb-3 flex flex-col md:flex-row justify-between items-start md:items-center">
+                    <div class="mb-3 md:mb-0 flex-grow pr-2">
+                        <div class="flex items-center gap-2 mb-1"><h5 class="font-bold text-sm text-gray-800">${p.judul}</h5></div>
+                        <p class="text-[10px] text-gray-500">${p.deskripsi}</p>
+                    </div>
+                    <div class="flex gap-2 flex-wrap">
+                        <button onclick="togglePromo('${p.id}')" class="px-3 py-1.5 rounded-lg text-[10px] font-bold shadow-sm border transition ${(p.status === 'Aktif' || p.status === true || p.status === 'TRUE') ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100' : 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200'}">
+                            ${(p.status === 'Aktif' || p.status === true || p.status === 'TRUE') ? '<i class="fa-solid fa-check mr-1"></i> Aktif' : '<i class="fa-solid fa-power-off mr-1"></i> Nonaktif'}
+                        </button>
+                        <button onclick="editPromo('${p.id}')" class="text-blue-600 bg-blue-50 hover:bg-blue-600 hover:text-white px-3 py-1.5 rounded-lg text-[10px] font-bold transition shadow-sm border border-blue-100"><i class="fa-solid fa-pen mr-1"></i> Edit</button>
+                        <button onclick="deletePromo('${p.id}')" class="text-red-600 bg-red-50 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded-lg text-[10px] font-bold transition shadow-sm border border-red-100"><i class="fa-solid fa-trash-can mr-1"></i> Hapus</button>
+                    </div>
+                </div>
+            `).join('')}
+            ${State.promos.length === 0 ? '<p class="text-xs text-gray-400">Belum ada promo tersimpan</p>' : ''}
+            </div>
+        `;
+    }
+    // 4. AKUN USER
+    else if(State.adminCurrentMenu === 'akunUser') {
+        subContainer.innerHTML = `
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                ${State.users.map((u, i) => `
+                    <div class="p-4 border-b border-gray-100 flex justify-between items-center gap-3 ${i%2===0?'bg-white':'bg-gray-50'}">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-full ${u.role==='admin'?'bg-red-100 text-red-600':'bg-blue-100 text-blue-600'} flex items-center justify-center font-bold text-lg"><i class="fa-solid fa-user"></i></div>
+                            <div>
+                                <h4 class="font-bold text-gray-800 text-sm">${u.nama_lengkap} <span class="text-[9px] font-normal text-gray-400">(${u.username})</span></h4>
+                                <p class="text-xs text-gray-500"><i class="fa-brands fa-whatsapp text-green-500"></i> ${u.no_wa} &bull; <span class="uppercase text-[9px] font-bold ${u.role==='admin'?'text-red-500':'text-blue-500'}">${u.role}</span></p>
+                            </div>
+                        </div>
+                        ${u.role !== 'admin' ? `<button onclick="deleteUser(${i})" class="text-xs bg-red-50 text-red-600 px-2 py-1 rounded hover:bg-red-500 hover:text-white transition shadow-sm"><i class="fa-solid fa-ban"></i> Blokir</button>` : ''}
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+    // 5. KATEGORI
+    else if(State.adminCurrentMenu === 'kategori') {
+        subContainer.innerHTML = `
+            <div class="flex gap-2 mb-4">
+                <input type="text" id="new-kat" placeholder="Nama Kategori Baru" class="flex-grow p-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:border-teal-500 outline-none shadow-sm">
+                <button onclick="addKategori()" class="bg-teal-600 text-white px-4 rounded-xl shadow-md font-bold hover:bg-teal-700"><i class="fa-solid fa-plus"></i></button>
+            </div>
+            <div class="bg-white p-2 rounded-2xl shadow-sm border border-gray-100 space-y-1">
+                ${State.categories.map((c, idx) => `
+                    <div class="flex justify-between items-center p-3 border-b border-gray-50 last:border-0 hover:bg-gray-50 rounded-xl transition">
+                        <span class="font-bold ${c.aktif ? 'text-gray-700' : 'text-gray-400 line-through'} text-sm"><i class="fa-solid fa-tag text-teal-400 mr-2"></i> ${c.nama}</span>
+                        <button onclick="toggleKategori(${idx})" class="text-[10px] px-3 py-1.5 rounded-lg font-bold shadow-sm transition ${c.aktif ? 'bg-green-100 text-green-700 hover:bg-green-200' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}">
+                            ${c.aktif ? '<i class="fa-solid fa-check mr-1"></i> Aktif' : '<i class="fa-solid fa-power-off mr-1"></i> Non-Aktif'}
+                        </button>
+                    </div>
+                `).join('')}
+            </div>
+        `;
+    }
+    // 6. LOG PESANAN
+    else if(State.adminCurrentMenu === 'logPesanan') {
+        let filteredLog = State.orders.filter(o => {
+            if(!o.tanggal) return false;
+            let d = new Date(o.tanggal);
+            let m = (d.getMonth() + 1).toString().padStart(2, '0');
+            let y = d.getFullYear().toString();
+            let matchBulan = State.filterLogPesanan.bulan === 'Semua' || m === State.filterLogPesanan.bulan;
+            let matchTahun = State.filterLogPesanan.tahun === 'Semua' || y === State.filterLogPesanan.tahun;
+            return matchBulan && matchTahun;
+        });
+
+        let limit = parseInt(State.filterLogPesanan.limit);
+        let totalPages = Math.ceil(filteredLog.length / limit);
+        if(totalPages === 0) totalPages = 1;
+        if(State.filterLogPesanan.currentPage > totalPages) State.filterLogPesanan.currentPage = totalPages;
+        
+        let startIndex = (State.filterLogPesanan.currentPage - 1) * limit;
+        let paginatedLog = filteredLog.slice().reverse().slice(startIndex, startIndex + limit);
+
+        let bulanOptions = `<option value="Semua" ${State.filterLogPesanan.bulan === 'Semua' ? 'selected' : ''}>Semua Bulan</option>`;
+        for(let i=1; i<=12; i++) {
+            let m = i.toString().padStart(2, '0');
+            let mName = new Date(2000, i-1, 1).toLocaleString('id-ID', { month: 'long' });
+            bulanOptions += `<option value="${m}" ${State.filterLogPesanan.bulan === m ? 'selected' : ''}>${mName}</option>`;
+        }
+        let tahunOptions = `<option value="Semua" ${State.filterLogPesanan.tahun === 'Semua' ? 'selected' : ''}>Semua Tahun</option>`;
+        let currentY = new Date().getFullYear();
+        for(let i=currentY-3; i<=currentY+2; i++) tahunOptions += `<option value="${i}" ${State.filterLogPesanan.tahun === i.toString() ? 'selected' : ''}>${i}</option>`;
+
+        subContainer.innerHTML = `
+            <div class="flex gap-2 mb-4">
+                <select id="log-bulan" onchange="updateFilterLog()" class="flex-grow p-2 bg-white border border-gray-200 rounded-xl text-xs focus:border-indigo-500 outline-none shadow-sm font-medium text-gray-700">${bulanOptions}</select>
+                <select id="log-tahun" onchange="updateFilterLog()" class="w-1/3 p-2 bg-white border border-gray-200 rounded-xl text-xs focus:border-indigo-500 outline-none shadow-sm font-medium text-gray-700">${tahunOptions}</select>
+            </div>
+            <div class="flex justify-between items-center mb-3">
+                <h4 class="font-bold text-gray-800 text-sm"><i class="fa-solid fa-list-check text-indigo-500 mr-1"></i> Data Pesanan</h4>
+                <select id="log-limit" onchange="updateLimitLog()" class="p-1.5 bg-white border border-gray-200 rounded text-xs outline-none text-gray-600 shadow-sm">
+                    <option value="5" ${State.filterLogPesanan.limit == 5 ? 'selected' : ''}>5 baris / halaman</option>
+                    <option value="10" ${State.filterLogPesanan.limit == 10 ? 'selected' : ''}>10 baris / halaman</option>
+                    <option value="20" ${State.filterLogPesanan.limit == 20 ? 'selected' : ''}>20 baris / halaman</option>
+                </select>
+            </div>
+            <div class="space-y-3 min-h-[200px]">
+                ${paginatedLog.length === 0 ? '<div class="text-center py-10 text-gray-400"><i class="fa-solid fa-clipboard-list text-4xl mb-2"></i><p>Tidak ada pesanan di periode ini.</p></div>' : ''}
+                ${paginatedLog.map(o => `
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+                        <div class="flex justify-between items-center border-b border-gray-100 pb-2 mb-2">
+                            <span class="font-bold text-indigo-600 text-xs"><i class="fa-solid fa-receipt mr-1"></i> ${o.id_pesanan || 'ORD-XXX'}</span>
+                            <span class="text-[10px] text-gray-500">${formatDate(o.tanggal)}</span>
+                        </div>
+                        <h4 class="font-bold text-gray-800 text-sm">${o.nama_pembeli} <span class="text-gray-400 font-normal">(${o.no_wa})</span></h4>
+                        <div class="text-xs text-gray-600 mt-2 p-2 bg-gray-50 rounded border border-gray-100 font-mono">
+                            ${JSON.parse(o.detail_item).map(i => `- ${i.nama} (${i.qty}x)`).join('<br>')}
+                        </div>
+                        <div class="flex justify-between items-center mt-3 pt-3 border-t border-gray-100">
+                            <div class="flex items-center gap-2">
+                                <select onchange="updateOrderStatus('${o.id_pesanan}', this.value)" class="text-[10px] font-bold border border-gray-200 rounded px-2 py-1 outline-none ${o.status==='Selesai'?'bg-green-50 text-green-700': o.status==='Batal'?'bg-red-50 text-red-600':'bg-orange-50 text-orange-600'}">
+                                    <option value="Pending" ${o.status==='Pending'?'selected':''}>PENDING</option>
+                                    <option value="Selesai" ${o.status==='Selesai'?'selected':''}>SELESAI</option>
+                                    <option value="Batal" ${o.status==='Batal'?'selected':''}>BATAL</option>
+                                </select>
+                            </div>
+                            <span class="font-extrabold text-gray-800">${formatRupiah(o.total_belanja)}</span>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+            <div class="flex justify-between items-center mt-4 pt-3 border-t border-gray-200">
+                <button onclick="changePageLog(-1)" class="px-3 py-1 bg-gray-100 rounded text-xs font-bold text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed" ${State.filterLogPesanan.currentPage <= 1 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i> Prev</button>
+                <span class="text-[10px] text-gray-500 font-medium">Halaman ${State.filterLogPesanan.currentPage} dari ${totalPages}</span>
+                <button onclick="changePageLog(1)" class="px-3 py-1 bg-gray-100 rounded text-xs font-bold text-gray-600 hover:bg-gray-200 disabled:opacity-30 disabled:cursor-not-allowed" ${State.filterLogPesanan.currentPage >= totalPages ? 'disabled' : ''}>Next <i class="fa-solid fa-chevron-right"></i></button>
+            </div>
+        `;
+    }
+    // 7. SETTING
+    else if(State.adminCurrentMenu === 'setting') {
+        subContainer.innerHTML = `
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <div><label class="text-xs font-bold text-gray-600">Nama Toko / Marketplace</label>
+                <input type="text" id="set-nama" value="${State.settings.nama_toko}" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-gray-500 outline-none"></div>
+                <div><label class="text-xs font-bold text-gray-600">Nomor WA Admin (Penerima Checkout)</label>
+                <input type="number" id="set-wa" value="${State.settings.no_wa_admin}" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-gray-500 outline-none">
+                <p class="text-[10px] text-gray-400 mt-1"><i class="fa-solid fa-circle-info"></i> Gunakan format 628... tanpa spasi/plus.</p></div>
+                <button onclick="saveSetting()" class="w-full bg-gray-800 text-white font-bold py-3.5 rounded-xl mt-4 shadow-md hover:bg-gray-900 transition"><i class="fa-solid fa-floppy-disk mr-2"></i> Simpan Pengaturan</button>
+            </div>
+        `;
+    }
+    // 8. PROFIL
+    else if(State.adminCurrentMenu === 'profil') {
+        subContainer.innerHTML = `
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 space-y-4">
+                <div class="flex items-center gap-4 mb-2 pb-4 border-b border-gray-100">
+                    <div class="w-16 h-16 bg-red-100 text-red-500 rounded-full flex items-center justify-center text-3xl font-bold border-2 border-red-200"><i class="fa-solid fa-user-shield"></i></div>
+                    <div><h3 class="font-bold text-gray-800">${State.currentUser.username}</h3><span class="text-xs text-red-500 font-bold uppercase tracking-wider">Administrator</span></div>
+                </div>
+                <div><label class="text-xs font-bold text-gray-600">Nama Tampilan</label>
+                <input type="text" id="prof-nama" value="${State.currentUser.nama_lengkap}" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-red-500 outline-none"></div>
+                <div><label class="text-xs font-bold text-gray-600">Ganti Password Baru (Kosongkan jika tidak diubah)</label>
+                <input type="password" id="prof-pass" placeholder="••••••••" class="w-full mt-1 p-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:border-red-500 outline-none"></div>
+                <button onclick="updateProfile()" class="w-full bg-red-600 text-white font-bold py-3.5 rounded-xl mt-4 shadow-md shadow-red-500/30 hover:bg-red-700 transition"><i class="fa-solid fa-user-pen mr-2"></i> Update Profil</button>
+            </div>
+        `;
+    }
+}
+
+// ==========================================
+// FUNGSI AKSI ADMIN
+// ==========================================
+async function submitProduct() {
+    const nama = document.getElementById('ap-nama').value;
+    const kat = document.getElementById('ap-kat').value;
+    const harga = document.getElementById('ap-harga').value;
+    const stok = document.getElementById('ap-stok').value;
+    const desc = document.getElementById('ap-desc').value;
+    const fileInput = document.getElementById('ap-gambar');
+    if(!nama || !harga) return showToast("Nama dan Harga wajib diisi!");
+    
+    showLoader(true, "Menyimpan Produk...");
+    let base64Data = "", fileName = "", mimeType = "";
+    if (fileInput && fileInput.files.length > 0) {
+        const file = fileInput.files[0];
+        fileName = file.name; mimeType = file.type;
+        base64Data = await getBase64(file);
+        base64Data = base64Data.split(',')[1]; 
+    }
+    
+    const payload = { nama: nama, kategori: kat, harga: parseInt(harga), stok: parseInt(stok), deskripsi: desc, imageData: base64Data, imageName: fileName, imageMime: mimeType };
+    const res = await apiCall('addProduct', payload);
+    
+    if(res.status === 'success') { 
+        if(!IS_PREVIEW) {
+            const initRes = await apiCall('init');
+            if(initRes && initRes.status === 'success') State.products = initRes.data.products || [];
+        } else {
+            payload.id = 'p' + Date.now();
+            payload.url_gambar = payload.imageData ? `data:${payload.imageMime};base64,${payload.imageData}` : "";
+            State.products.push(payload);
+        }
+        showLoader(false); showToast("Produk berhasil ditambahkan!"); closeAdminMenu(); 
+    } else {
+        showLoader(false); showToast("Gagal: " + res.message);
+    }
+}
+
+function getBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader(); reader.readAsDataURL(file);
+        reader.onload = () => resolve(reader.result); reader.onerror = error => reject(error);
+    });
+}
+
+function editPromo(id) { State.editingPromoId = id; renderCurrentView(); }
+function cancelEditPromo() { State.editingPromoId = null; renderCurrentView(); }
+
+async function submitPromo() {
+    const judul = document.getElementById('pr-judul').value;
+    const desc = document.getElementById('pr-desc').value;
+    if(!judul) return showToast("Judul promo wajib diisi");
+    
+    const isEditing = State.editingPromoId !== null;
+    showLoader(true, isEditing ? "Mengupdate Promo..." : "Publish Promo...");
+    
+    const payload = { judul: judul, deskripsi: desc };
+    if(isEditing) payload.id = State.editingPromoId;
+    
+    const res = await apiCall(isEditing ? 'editPromo' : 'addPromo', payload);
+    if(res.status === 'success') {
+        if(!IS_PREVIEW) {
+            const initRes = await apiCall('init');
+            if(initRes && initRes.status === 'success') State.promos = initRes.data.promos || [];
+        } else {
+            if(isEditing) {
+                let p = State.promos.find(x => x.id === State.editingPromoId);
+                if(p) { p.judul = judul; p.deskripsi = desc; }
+            } else State.promos.push({id: 'pr' + Date.now(), judul: judul, deskripsi: desc, status: 'Aktif'});
+        }
+        State.editingPromoId = null; 
+        showLoader(false); showToast(isEditing ? "Promo berhasil diperbarui!" : "Promo berhasil diterbitkan!"); renderCurrentView(); 
+    } else { showLoader(false); showToast("Gagal: " + res.message); }
+}
+
+async function deletePromo(id) {
+    if(confirm("Apakah Anda yakin ingin menghapus promo ini secara permanen?")) {
+        showLoader(true, "Menghapus Promo...");
+        const res = await apiCall('deletePromo', {id: id});
+        if(res.status === 'success') {
+            if(!IS_PREVIEW) {
+                const initRes = await apiCall('init');
+                if(initRes && initRes.status === 'success') State.promos = initRes.data.promos || [];
+            } else State.promos = State.promos.filter(p => p.id !== id);
+            showLoader(false); showToast("Promo berhasil dihapus!"); renderCurrentView();
+        } else { showLoader(false); showToast("Gagal menghapus: " + res.message); }
+    }
+}
+
+async function togglePromo(id) {
+    showLoader(true, "Mengubah status...");
+    const res = await apiCall('togglePromo', {id: id});
+    if(res.status === 'success') {
+        if(!IS_PREVIEW) {
+            const initRes = await apiCall('init');
+            if(initRes && initRes.status === 'success') State.promos = initRes.data.promos || [];
+        } else {
+            let promo = State.promos.find(p => p.id === id);
+            if(promo) promo.status = (promo.status === 'Aktif' || promo.status === true || promo.status === 'TRUE') ? 'Nonaktif' : 'Aktif';
+        }
+        showLoader(false); showToast("Status promo berhasil diperbarui!"); renderCurrentView();
+    } else { showLoader(false); showToast("Gagal: " + res.message); }
+}
+
+async function addKategori() {
+    const val = document.getElementById('new-kat').value.trim();
+    const isExist = State.categories.find(c => c.nama.toLowerCase() === val.toLowerCase());
+    if(val && !isExist) {
+        showLoader(true, "Menyimpan kategori...");
+        const updatedCategories = [...State.categories, {nama: val, aktif: true}];
+        const res = await apiCall('saveCategories', updatedCategories);
+        showLoader(false);
+        if(res.status === 'success') {
+            if(!IS_PREVIEW) State.categories = updatedCategories; else State.categories.push({nama: val, aktif: true});
+            showToast("Kategori berhasil ditambahkan"); renderCurrentView();
+        } else showToast("Gagal: " + res.message);
+    } else showToast("Kategori sudah ada atau kosong");
+}
+
+async function toggleKategori(idx) {
+    showLoader(true, "Menyimpan status...");
+    const updatedCategories = JSON.parse(JSON.stringify(State.categories));
+    updatedCategories[idx].aktif = !updatedCategories[idx].aktif;
+    const res = await apiCall('saveCategories', updatedCategories);
+    showLoader(false);
+    if(res.status === 'success') {
+        if(!IS_PREVIEW) State.categories = updatedCategories; else State.categories[idx].aktif = !State.categories[idx].aktif;
+        showToast(`Kategori ${updatedCategories[idx].aktif ? 'diaktifkan' : 'dinonaktifkan'}`); renderCurrentView();
+    } else showToast("Gagal: " + res.message);
+}
+
+function deleteUser(idx) {
+    if(confirm("Blokir pengguna ini?")) { State.users.splice(idx, 1); showToast("Pengguna diblokir (Mode Preview)"); renderCurrentView(); }
+}
+
+async function updateOrderStatus(orderId, newStatus) {
+    showLoader(true, "Menyimpan status...");
+    const res = await apiCall('updateOrderStatus', { id_pesanan: orderId, status: newStatus });
+    if (res.status === 'success') {
+        let orderIndex = State.orders.findIndex(o => o.id_pesanan === orderId);
+        if(orderIndex > -1) State.orders[orderIndex].status = newStatus;
+        showLoader(false); showToast(`Status pesanan diubah ke ${newStatus}`); renderCurrentView(); 
+    } else {
+        showLoader(false); showToast("Gagal mengubah status: " + res.message); renderCurrentView(); 
+    }
+}
+
+async function saveSetting() {
+    const nama = document.getElementById('set-nama').value;
+    const wa = document.getElementById('set-wa').value;
+    showLoader(true, "Menyimpan pengaturan...");
+    const res = await apiCall('saveSettings', {nama_toko: nama, no_wa_admin: wa});
+    showLoader(false);
+    if(res.status === 'success') {
+        State.settings.nama_toko = nama; State.settings.no_wa_admin = wa;
+        showToast("Pengaturan berhasil disimpan"); renderCurrentView(); 
+    } else showToast("Gagal menyimpan: " + res.message);
+}
+
+async function updateProfile() {
+    const nama = document.getElementById('prof-nama').value;
+    const pass = document.getElementById('prof-pass').value;
+    if(!nama) return showToast("Nama tidak boleh kosong");
+    showLoader(true, "Update Profil...");
+    const res = await apiCall('updateProfile', {id_user: State.currentUser.id, nama_lengkap: nama, password: pass || null});
+    showLoader(false);
+    if(res.status === 'success') {
+        State.currentUser.nama_lengkap = nama; showToast("Profil Administrator Diperbarui!"); renderCurrentView(); 
+    } else showToast("Gagal update profil: " + res.message);
+}
+
+// ==========================================
+// FUNGSI BANTUAN LAPORAN & CETAK
+// ==========================================
+function updateFilterLaporan() { State.filterLaporan.bulan = document.getElementById('filter-bulan').value; State.filterLaporan.tahun = document.getElementById('filter-tahun').value; State.filterLaporan.currentPage = 1; renderCurrentView(); }
+function updateLimitLaporan() { State.filterLaporan.limit = parseInt(document.getElementById('filter-limit').value); State.filterLaporan.currentPage = 1; renderCurrentView(); }
+function changePageLaporan(delta) { State.filterLaporan.currentPage += delta; renderCurrentView(); }
+
+// FUNGSI BANTUAN LOG PESANAN
+function updateFilterLog() { State.filterLogPesanan.bulan = document.getElementById('log-bulan').value; State.filterLogPesanan.tahun = document.getElementById('log-tahun').value; State.filterLogPesanan.currentPage = 1; renderCurrentView(); }
+function updateLimitLog() { State.filterLogPesanan.limit = parseInt(document.getElementById('log-limit').value); State.filterLogPesanan.currentPage = 1; renderCurrentView(); }
+function changePageLog(delta) { State.filterLogPesanan.currentPage += delta; renderCurrentView(); }
+
+function printLaporan() {
+    let filteredOrders = State.orders.filter(o => {
+        if(!o.tanggal) return false;
+        let d = new Date(o.tanggal);
+        let m = (d.getMonth() + 1).toString().padStart(2, '0');
+        let y = d.getFullYear().toString();
+        let matchBulan = State.filterLaporan.bulan === 'Semua' || m === State.filterLaporan.bulan;
+        let matchTahun = State.filterLaporan.tahun === 'Semua' || y === State.filterLaporan.tahun;
+        return matchBulan && matchTahun;
+    });
+
+    let totalPemasukan = 0; let rowsHtml = '';
+    filteredOrders.forEach((o, i) => {
+        if(o.status && o.status.toLowerCase() !== 'batal') totalPemasukan += (parseInt(o.total_belanja) || 0);
+        let itemsStr = '';
+        try { let itemsObj = JSON.parse(o.detail_item); itemsStr = itemsObj.map(item => `${item.nama} (${item.qty}x)`).join(', '); } 
+        catch(e) { itemsStr = o.detail_item; }
+        rowsHtml += `<tr><td style="text-align:center;">${i+1}</td><td>${o.id_pesanan || '-'}</td><td>${formatDate(o.tanggal)}</td><td><b>${o.nama_pembeli}</b><br><small>${o.no_wa}</small></td><td>${itemsStr}</td><td style="text-align:center;">${o.status}</td><td style="text-align:right;">${formatRupiah(o.total_belanja)}</td></tr>`;
+    });
+
+    let namaBulan = State.filterLaporan.bulan === 'Semua' ? 'Semua Bulan' : new Date(2000, parseInt(State.filterLaporan.bulan)-1, 1).toLocaleString('id-ID', { month: 'long' });
+    let namaTahun = State.filterLaporan.tahun === 'Semua' ? 'Semua Tahun' : State.filterLaporan.tahun;
+
+    let printHtml = `
+        <!DOCTYPE html><html><head><title>Laporan Pemasukan - ${State.settings.nama_toko}</title>
+            <style>
+                body { font-family: 'Helvetica', 'Arial', sans-serif; padding: 30px; color: #333; line-height: 1.5; }
+                .header { text-align: center; margin-bottom: 30px; border-bottom: 2px solid #ea580c; padding-bottom: 20px; }
+                .header h1 { margin: 0 0 5px 0; color: #ea580c; font-size: 24px; }
+                .header p { margin: 0; color: #666; font-size: 14px; }
+                table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 12px; }
+                th, td { border: 1px solid #ddd; padding: 10px; text-align: left; vertical-align: top; }
+                th { background-color: #ea580c; color: white; }
+                tr:nth-child(even) { background-color: #f9fafb; }
+                .summary { margin-top: 30px; display: flex; justify-content: flex-end; }
+                .total-box { border: 2px solid #ea580c; padding: 15px 25px; border-radius: 8px; text-align: right; background-color: #fffaf5; }
+                .total-box span { display: block; font-size: 11px; color: #888; font-weight: normal; margin-top: 5px; }
+                .total-box strong { font-size: 18px; color: #ea580c; }
+                @media print {
+                    body { padding: 0; } .header { border-bottom: 2px solid black; } .header h1, .total-box strong, th { color: black; }
+                    th { background-color: #f1f1f1; } .total-box { border: 2px solid black; }
+                }
+            </style>
+        </head><body>
+            <div class="header"><h1>Laporan Pemasukan - ${State.settings.nama_toko}</h1><p>Periode Laporan: <b>${namaBulan} ${namaTahun}</b> | Tanggal Cetak: ${formatDate(new Date().toISOString())}</p></div>
+            <table><thead><tr><th width="5%" style="text-align:center;">No</th><th width="12%">ID Pesanan</th><th width="15%">Waktu Order</th><th width="18%">Data Pembeli</th><th width="25%">Detail Item</th><th width="10%" style="text-align:center;">Status</th><th width="15%" style="text-align:right;">Total Transaksi</th></tr></thead>
+                <tbody>${rowsHtml || '<tr><td colspan="7" style="text-align:center; padding:20px;">Tidak ada transaksi di periode ini</td></tr>'}</tbody>
+            </table>
+            <div class="summary"><div class="total-box">Total Pemasukan Bersih<br><strong>${formatRupiah(totalPemasukan)}</strong><span>*Hanya menghitung transaksi Sukses & Pending</span></div></div>
+            <script>window.onload = function() { setTimeout(() => { window.print(); }, 500); }<\/script>
+        </body></html>
+    `;
+    let printWindow = window.open('', '_blank');
+    printWindow.document.write(printHtml);
+    printWindow.document.close();
+}
+
+// ==========================================
+// VIEWS: ABOUT / TENTANG
+// ==========================================
+function renderAbout(container) {
+    container.innerHTML = `
+        <div class="p-6 text-center">
+            <div class="w-24 h-24 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4 text-orange-500 text-4xl shadow-inner"><i class="fa-solid fa-store"></i></div>
+            <h2 class="text-2xl font-bold text-gray-800">${State.settings.nama_toko}</h2>
+            <p class="text-gray-500 text-sm mt-2">Koperasi Wiyata Madya SMAN 1 Magetan</p>
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 mt-6 text-left">
+                <h3 class="font-bold text-gray-800 border-b border-gray-100 pb-2 mb-3">Tentang Aplikasi</h3>
+                <p class="text-sm text-gray-600 leading-relaxed mb-4">
+                    <b>${State.settings.nama_toko}</b> adalah platform e-commerce cerdas yang memudahkan Anda menemukan dan membeli berbagai kebutuhan harian.
+                    Dilengkapi dengan sistem keranjang belanja canggih dan checkout yang terintegrasi langsung ke <b>WhatsApp</b>, memastikan transaksi Anda menjadi lebih mudah, responsif, dan terpercaya.
+                </p>
+                <div class="space-y-3">
+                    <div class="flex items-center gap-3 text-sm text-gray-600">
+                        <div class="w-8 h-8 rounded-full bg-green-100 text-green-500 flex items-center justify-center"><i class="fa-brands fa-whatsapp text-lg"></i></div>
+                        <div><p class="text-[10px] text-gray-400 font-bold uppercase">Layanan Pelanggan</p><p class="font-bold text-gray-800">+${State.settings.no_wa_admin}</p></div>
+                    </div>
+                    <div class="flex items-center gap-3 text-sm text-gray-600">
+                        <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-500 flex items-center justify-center"><i class="fa-solid fa-envelope text-lg"></i></div>
+                        <div><p class="text-[10px] text-gray-400 font-bold uppercase">Dukungan Email</p><p class="font-bold text-gray-800">support@wima-mart.com</p></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// INIT APP
+window.onload = async () => {
+    showLoader(true, "Menyiapkan Data Store...");
+    const res = await apiCall('init');
+    if (!IS_PREVIEW && res && res.status === 'success') {
+        State.products = res.data.products || []; State.promos = res.data.promos || [];
+        State.orders = res.data.orders || []; State.users = res.data.users || [];
+        if(res.data.settings) State.settings = res.data.settings;
+        if(res.data.categories) State.categories = res.data.categories;
+    }
+    showLoader(false); navigate('home');
+};
+</script>
+</body>
+</html>
